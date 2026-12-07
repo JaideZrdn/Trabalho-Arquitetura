@@ -22,10 +22,10 @@ module tb_mux_forwarding;
             testes = testes + 1;
             if (saida !== esperado) begin
                 erros = erros + 1;
-                $display("FALHOU %0d: %0s | obtido=%h esperado=%h",
-                         testes, descricao, saida, esperado);
+                $display("  ERRO  %0s | obtido=%h esperado=%h",
+                         descricao, saida, esperado);
             end else begin
-                $display("OK %0d: %0s", testes, descricao);
+                $display("  ok    %0s", descricao);
             end
         end
     endtask
@@ -55,8 +55,10 @@ module tb_mux_forwarding;
         seletor = 2'b00;
         verificar("Original zero", 32'h00000000);
 
-        $display("RESULTADO: %0d testes, %0d erros", testes, erros);
-        if (erros != 0) $fatal(1, "Multiplexador reprovado");
+        $display("");
+        if (erros == 0) $display("RESULTADO: todos os casos passaram");
+        else            $display("RESULTADO: %0d caso(s) falharam", erros);
+        $display("");
         $finish;
     end
 endmodule

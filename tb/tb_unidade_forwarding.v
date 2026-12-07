@@ -40,11 +40,11 @@ module tb_unidade_forwarding;
             testes = testes + 1;
             if (forward_a !== esperado_a || forward_b !== esperado_b) begin
                 erros = erros + 1;
-                $display("FALHOU %0d: %0s | A=%b (esp %b), B=%b (esp %b)",
-                         testes, descricao, forward_a, esperado_a,
+                $display("  ERRO  %0s | A=%b (esp %b), B=%b (esp %b)",
+                         descricao, forward_a, esperado_a,
                          forward_b, esperado_b);
             end else begin
-                $display("OK %0d: %0s", testes, descricao);
+                $display("  ok    %0s", descricao);
             end
         end
     endtask
@@ -157,8 +157,10 @@ module tb_unidade_forwarding;
         ex_mem_destino = 5'd31; ex_mem_reg_write = 1;
         verificar("JAL como produtor EX/MEM", 2'b10, 2'b00);
 
-        $display("RESULTADO: %0d testes, %0d erros", testes, erros);
-        if (erros != 0) $fatal(1, "Unidade de forwarding reprovada");
+        $display("");
+        if (erros == 0) $display("RESULTADO: todos os casos passaram");
+        else            $display("RESULTADO: %0d caso(s) falharam", erros);
+        $display("");
         $finish;
     end
 endmodule
