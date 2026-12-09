@@ -29,7 +29,13 @@ STATUS   := $(BUILD)/status
 RTL_CPU  := $(wildcard rtl/*.v)
 RTL_FPGA := $(wildcard fpga/*.v)
 RTL      := $(RTL_CPU) $(RTL_FPGA)
-MODULOS  := $(sort $(basename $(notdir $(RTL))))
+
+# Testbenches de integracao que NAO pertencem a um modulo: exercitam o
+# processador inteiro com um programa proprio. Entram na lista como se fossem
+# modulos, mas nao tem .v — por isso compilam contra $(RTL_CPU).
+EXTRAS   := jr_hazard
+
+MODULOS  := $(sort $(basename $(notdir $(RTL))) $(EXTRAS))
 
 # caminho do testbench de um modulo, nas convencoes de nome em uso
 tb_de = $(firstword $(wildcard tb/$(1)_tb.v tb/tb_$(1).v tb/tb_$(1)_scenarios.v fpga/tb/$(1)_tb.v))
@@ -77,9 +83,9 @@ run-%: force
 	 if ! $(IVERILOG) $(FLAGS) -s $$raiz -o $(BUILD)/sim_$* $(call fontes_de,$*) $$tb 2>$(BUILD)/$*.log; then \
 	    printf '  %-10s %-24s %s\n' "COMPILA!" "$*" "veja $(BUILD)/$*.log"; \
 	    touch $(STATUS)/$*.falha; exit 0; fi; \
-	 saida=$$(./$(BUILD)/sim_$* 2>&1); \
+	 saida=$$(./$(BUILD)/sim_$* 2>&1); codigo=$$?; \
 	 casos=$$(printf '%s\n' "$$saida" | grep -c '^  ok'); \
-	 if printf '%s\n' "$$saida" | grep -q 'ERRO\|falharam'; then \
+	 if [ "$$codigo" -ne 0 ] || printf '%s\n' "$$saida" | grep -q 'ERRO\|falharam'; then \
 	    printf '  %-10s %-24s\n' "FALHOU" "$*"; \
 	    printf '%s\n' "$$saida" | grep 'ERRO' | sed 's/^/             /'; \
 	    touch $(STATUS)/$*.falha; \
@@ -107,6 +113,7 @@ lint:
 
 mif:
 	@python3 tools/assembler.py mem/programa.asm mem/programa.mif
+	@python3 tools/assembler.py mem/teste_jr.asm mem/teste_jr.mif
 
 # A pinagem das duas versoes e identica: so muda a entidade de topo. Gerar em
 # vez de manter duas copias a mao evita que elas saiam de sincronia.
