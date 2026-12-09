@@ -1,0 +1,246 @@
+================================================================================
+ COMPARACAO DE DESEMPENHO DAS TRES IMPLEMENTACOES
+ MIPS 32 bits — Arquitetura de Sistemas Digitais — UFAM
+================================================================================
+
+As tres implementacoes comparadas sao as tres que o grupo realmente construiu,
+uma por entrega:
+
+    1. 2a entrega   monociclo                     commit 6f3423f  (07/11)
+    2. 3a entrega   pipeline de 5 estagios        commit 14153bc  (17/11)
+    3. 4a entrega   pipeline de 5 estagios        estado atual
+
+Todos os numeros abaixo foram medidos por simulacao (Icarus Verilog),
+executando o MESMO programa nos tres casos. Para medir a 2a e a 3a entrega,
+cada commit foi reconstruido num worktree separado e simulado como estava na
+epoca — nao sao numeros recalculados, sao medicoes.
+
+--------------------------------------------------------------------------------
+ 1. O PROGRAMA DE TESTE
+--------------------------------------------------------------------------------
+
+Rotina de ordenacao (bubble sort com funcao swap chamada por jal/jr) sobre um
+vetor de 8 palavras de 32 bits na memoria de dados.
+
+    vetor inicial : 5 3 8 1 9 2 7 4
+    vetor final    : 1 2 3 4 5 7 8 9
+
+Arquivo: mem/programa.asm, montado por tools/assembler.py.
+
+Propriedades do programa — identicas nas tres implementacoes, porque o
+conjunto de instrucoes e o binario sao os mesmos:
+
+    instrucoes executadas (contagem dinamica) ....... 406
+    escritas arquiteturais .......................... 317
+        em registrador (destino != $zero) ........... 276
+        na memoria de dados (sw) .................... 41
+    transferencias de controle tomadas .............. 63
+
+Tudo acima e contagem DINAMICA: quantas vezes aquilo acontece ao RODAR o
+programa, contando as repeticoes dos lacos. O programa tem muito menos
+instrucoes escritas do que 406.
+
+Os numeros abaixo sao de outra natureza — contagem ESTATICA, de pontos do
+codigo-fonte. Foram levantados na analise da 3a entrega, por leitura do
+assembly, e nao por simulacao:
+
+    pontos com dependencia entre instrucoes seguidas  20
+    pontos com dependencia a duas instrucoes .......  8
+    pontos com dependencia a tres instrucoes .......  13
+    pontos com load-use ............................  2
+
+Nao confundir as duas contagens no relatorio: sao 2 PONTOS de load-use no
+codigo, que produzem 33 PARADAS na execucao, porque estao dentro do laco
+interno.
+
+--------------------------------------------------------------------------------
+ 2. TABELA PRINCIPAL
+--------------------------------------------------------------------------------
+
+                                      2a entrega    3a entrega    4a entrega
+                                      monociclo     pipeline      pipeline
+    -----------------------------------------------------------------------
+    instrucoes executadas                   406          406           406
+    ciclos de clock                         406          569           569
+    CPI                                    1,000        1,401         1,401
+    ciclo da ultima escrita                 404          563           563
+    vetor final correto                     sim          sim           sim
+    -----------------------------------------------------------------------
+    paradas (stalls) de load-use              0           33            33
+    slots descartados por desvio              0          126           126
+    ciclos com encaminhamento ativo           0          202           202
+    -----------------------------------------------------------------------
+    razao de ciclos vs monociclo           1,000        1,401         1,401
+
+A 3a e a 4a entrega dao EXATAMENTE o mesmo numero. Isso nao e erro de medicao
+— e o resultado esperado, e esta explicado na secao 6.
+
+--------------------------------------------------------------------------------
+ 3. POR QUE O PIPELINE GASTA MAIS CICLOS
+--------------------------------------------------------------------------------
+
+Este e o ponto central da comparacao, e e contra-intuitivo: o pipeline e a
+organizacao mais sofisticada e gasta 40% MAIS ciclos para o mesmo programa.
+
+A conta fecha exata:
+
+    instrucoes executadas ........................... 406
+    enchimento do pipeline (4 estagios iniciais) .... +  4
+    descarte de desvios: 63 tomados x 2 slots ....... +126
+    paradas de load-use: 2 casos no laco ............ + 33
+    ---------------------------------------------------------
+    ciclos previstos ................................  569
+    ciclos medidos no Verilog .......................  569
+
+A mesma conta, aplicada ao instante da ultima escrita arquitetural em vez do
+fim do programa, tambem fecha exata:
+
+    404 + 4 + (61 x 2) + 33 = 563      medido: 563
+
+(61 e nao 63 porque as duas ultimas transferencias de controle do programa —
+o jr que retorna do swap e o j do laco final — acontecem DEPOIS da ultima
+instrucao que escreve.)
+
+As tres parcelas de custo, em ordem de peso:
+
+    descarte de desvio ..... 126 ciclos   (22,1% do total)
+    parada de load-use ..... 33 ciclos    ( 5,8% do total)
+    enchimento ............. 4 ciclos     ( 0,7% do total)
+
+O custo dominante e o desvio, nao o load-use. Isso e consequencia do programa:
+e um bubble sort, dois lacos encaixados, 63 transferencias de controle tomadas
+em 406 instrucoes — uma a cada 6,4 instrucoes.
+
+--------------------------------------------------------------------------------
+ 4. ONDE ESTA O GANHO DO PIPELINE, ENTAO
+--------------------------------------------------------------------------------
+
+O ganho nao esta na contagem de ciclos. Esta no PERIODO de cada ciclo.
+
+    monociclo: o clock tem que durar o caminho completo da instrucao mais
+    lenta, o lw — PC, memoria de instrucoes, banco de registradores,
+    multiplexador, ALU, memoria de dados, multiplexador, banco. Seis blocos
+    combinacionais em serie, mais as duas memorias.
+
+    pipeline: o clock so tem que durar o estagio mais lento. O caminho mais
+    longo do pipeline e o estagio EX — banco, mux de encaminhamento, mux da
+    ALU, ALU — ou o estagio MEM, que e a memoria de dados sozinha.
+
+A condicao para o pipeline compensar e, portanto:
+
+    T_monociclo / T_pipeline  >  1,401
+
+Isto e: o pipeline ganha em tempo absoluto se o periodo de clock dele puder
+ser menos de 1/1,401 = 71,4% do periodo do monociclo. Para um caminho
+dividido em cinco estagios, isso e folgado.
+
+    ATENCAO, ISTO IMPORTA PARA O RELATORIO:
+    O grupo mediu CICLOS, nao FREQUENCIA MAXIMA. Nao foi rodada analise de
+    temporizacao (TimeQuest/Timing Analyzer) no Quartus, entao NAO se deve
+    afirmar ganho em tempo absoluto nem citar numero de MHz. O que se afirma
+    e a CONDICAO acima, e que ela e plausivel. Afirmar ganho de tempo sem
+    medir Fmax seria o unico ponto do trabalho sem respaldo experimental.
+
+--------------------------------------------------------------------------------
+ 5. DETALHE DO TRATAMENTO DE PERIGOS (3a e 4a entrega)
+--------------------------------------------------------------------------------
+
+Encaminhamento (forwarding) — resolve dependencia de dados sem parar:
+
+    ciclos com encaminhamento ativo ................. 202   (35,5% dos 569)
+    encaminhamento vindo de EX/MEM .................. 134
+    encaminhamento vindo de MEM/WB .................. 70
+
+    (134 + 70 = 204, nao 202, porque em 2 ciclos os dois operandos da ALU
+    receberam encaminhamento de fontes diferentes no mesmo ciclo.)
+
+Em mais de um terco dos ciclos de execucao o processador esta encaminhando
+algum valor. Sem o encaminhamento, cada uma dessas situacoes seria uma parada
+de dois ou tres ciclos.
+
+Dependencias a tres instrucoes de distancia (13 casos) nao aparecem nessa
+conta porque sao resolvidas de outro jeito: o banco de registradores opera em
+modo write-first (parametro BYPASS = 1), e a escrita do estagio WB e enxergada
+pela leitura do estagio ID no mesmo ciclo.
+
+Parada (stall) de load-use — para quando nao ha o que encaminhar:
+
+    ciclos de parada ................................ 33
+    pontos do programa que causam parada ............ 2
+
+Dois pontos no codigo, 33 paradas na execucao: os dois estao dentro do laco
+interno do sort.
+
+Descarte (flush) de desvio:
+
+    transferencias de controle tomadas .............. 63
+    slots descartados ............................... 126   (2 por desvio)
+
+Sao 2 e nao 3 porque o desvio e resolvido no estagio EX, nao no MEM. Decisao
+de projeto do grupo: a alternativa (resolver no MEM, como a primeira versao
+do livro) custaria 3 slots por desvio, ou seja 189 em vez de 126 — 63 ciclos
+a mais, 11% do tempo total de execucao.
+
+--------------------------------------------------------------------------------
+ 6. O QUE MUDOU DA 3a PARA A 4a ENTREGA
+--------------------------------------------------------------------------------
+
+Em desempenho: NADA. Zero ciclos de diferenca. A 4a entrega nao mexeu no
+caminho de dados nem na logica de tratamento de perigos.
+
+Isso e proposital: a 4a entrega e sobre verificacao, nao sobre desempenho. O
+que mudou foi a confianca nos numeros, e ha um caso concreto disso:
+
+    numero relatado na 3a entrega ................... 562 ciclos
+    numero correto .................................. 563 ciclos
+
+O hardware e literalmente o mesmo arquivo. O que estava errado era o
+TESTBENCH: ele amostrava os sinais DEPOIS da borda de clock, e depois da borda
+os sinais combinacionais ja valem para o ciclo seguinte. A contagem saia um
+ciclo menor que a real. Com a amostragem corrigida, a medicao do Verilog (563)
+passou a coincidir exatamente com a previsao do modelo de referencia escrito
+em Python (563), que e independente do Verilog.
+
+O resto do que mudou na 4a entrega:
+
+    modulos com testbench ........... 32 -> 33
+    casos de teste contados ......... 257 -> 323
+    sete modulos passaram a ter verificacao automatica de verdade
+      (antes imprimiam os valores sem comparar com o esperado)
+    teste de mutacao ................ 8 mutacoes, 8 deteccoes
+    limitacao do jr ................. era declarada como nao tratada;
+                                      provou-se que e tratada
+
+--------------------------------------------------------------------------------
+ 7. COMO REPRODUZIR
+--------------------------------------------------------------------------------
+
+Estado atual (4a entrega):
+
+    make                              # 33 modulos, 323 casos
+    python3 tools/modelo_pipeline.py  # modelo de referencia independente
+
+As medicoes das entregas anteriores foram feitas assim (o worktree deixa o
+diretorio de trabalho intacto, nao precisa de stash):
+
+    git worktree add --detach /tmp/e2 6f3423f
+    git worktree add --detach /tmp/e3 14153bc
+
+e simulando dentro de cada um. Para apagar depois:
+
+    git worktree remove /tmp/e2
+    git worktree remove /tmp/e3
+
+--------------------------------------------------------------------------------
+ 8. RESUMO EM UMA FRASE, PARA O RELATORIO
+--------------------------------------------------------------------------------
+
+O pipeline executa o mesmo programa em 569 ciclos contra 406 do monociclo —
+CPI de 1,401 contra 1,000 — e os 163 ciclos de diferenca sao integralmente
+explicados por tres parcelas medidas: 4 de enchimento, 126 de descarte de
+desvio e 33 de parada de load-use. O ganho do pipeline nao esta na contagem
+de ciclos e sim no periodo do clock, e so se concretiza se o periodo puder
+cair abaixo de 71,4% do periodo do monociclo — condicao que o grupo nao
+mediu, porque nao rodou analise de temporizacao.
+
+================================================================================
