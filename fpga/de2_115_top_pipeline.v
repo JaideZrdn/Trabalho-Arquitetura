@@ -43,10 +43,16 @@
 //      SW[15]      0 = 1,387 Hz (~6min46, igual a 2a entrega) | 1 = ~11 Hz (~51 s)
 //      SW[2:0]     qual posicao do vetor mostrar: v[0] a v[7]
 //
+//  NOTA: os mostradores ficam na placa na ordem HEX7 HEX6 ... HEX0, da
+//  esquerda para a direita. No involucro do monociclo o PC cabia em 8 bits e
+//  ocupava HEX7 e HEX6, com HEX5 apagado. Aqui o PC chega a 0x100, porque a
+//  busca especulativa passa do fim do programa, entao ele ocupa tres digitos
+//  e HEX5 deixou de ficar apagado.
+//
 //  MOSTRADORES
 //      HEX3..HEX0  v[i] em hexadecimal, ou o contador de ciclos (SW[16])
 //      HEX4        o indice i selecionado
-//      HEX7..HEX5  PC atual, em hexadecimal, 12 bits
+//      HEX7..HEX5  PC atual, em hexadecimal, 12 bits (HEX7 e o digito alto)
 //      LEDR[7:0]   PC[7:0] em binario — da para ver o programa andando
 //      LEDR[17]    aceso enquanto o processador esta em reset
 //      LEDG[0]     aceso quando o programa chegou ao fim
@@ -171,9 +177,12 @@ module de2_115_top_pipeline #(
 
     decodificador_7seg d4 (.digito({1'b0, SW[2:0]}),  .segmentos(HEX4));
 
-    decodificador_7seg d5 (.digito(pc_debug[11:8]),   .segmentos(HEX5));
-    decodificador_7seg d6 (.digito(pc_debug[3:0]),    .segmentos(HEX6));
-    decodificador_7seg d7 (.digito(pc_debug[7:4]),    .segmentos(HEX7));
+    // Os mostradores ficam na placa na ordem HEX7 HEX6 HEX5 ... HEX0, da
+    // ESQUERDA para a DIREITA. Entao o nibble mais alto do PC vai no HEX7 e
+    // o mais baixo no HEX5, para o numero ser lido na ordem natural.
+    decodificador_7seg d5 (.digito(pc_debug[3:0]),    .segmentos(HEX5));
+    decodificador_7seg d6 (.digito(pc_debug[7:4]),    .segmentos(HEX6));
+    decodificador_7seg d7 (.digito(pc_debug[11:8]),   .segmentos(HEX7));
 
     // ---- LEDs ---------------------------------------------------------------
     assign LEDR = {reset, 9'd0, pc_debug[7:0]};

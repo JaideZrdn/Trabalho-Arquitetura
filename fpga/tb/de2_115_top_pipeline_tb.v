@@ -219,6 +219,16 @@ module de2_115_top_pipeline_tb;
         end else
             $display("  ok    3o aperto de KEY[1]: PC=168 (salto resolvido no EX; os PCs 4 e 8 foram descartados)");
 
+        // Os digitos do PC tem que ser lidos na ordem fisica da placa:
+        // HEX7 HEX6 HEX5, da esquerda para a direita. 168 = 0x0A8.
+        if (digito_de(HEX7) !== 5'd0 || digito_de(HEX6) !== 5'd10 ||
+            digito_de(HEX5) !== 5'd8) begin
+            $display("  ERRO  PC=168 deveria aparecer como 0 A 8 em HEX7 HEX6 HEX5, aparece %0h %0h %0h",
+                     digito_de(HEX7), digito_de(HEX6), digito_de(HEX5));
+            erros = erros + 1;
+        end else
+            $display("  ok    HEX7 HEX6 HEX5 = 0 A 8  (PC=168 = 0x0A8, lido da esquerda para a direita)");
+
         $display("");
         if (erros == 0) $display("RESULTADO: todos os casos passaram");
         else            $display("RESULTADO: %0d caso(s) falharam", erros);
